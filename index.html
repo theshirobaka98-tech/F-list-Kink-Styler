@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>F-list Kink List Styler</title>
+  <style>
+    body { font-family: monospace; background: #1a1a24; color: #e0e0e0; padding: 20px; max-width: 1100px; margin: 0 auto; }
+    h2 { color: #58a6ff; margin-bottom: 5px; margin-top: 0; }
+    p { color: #8b949e; font-size: 13px; margin-top: 0; line-height: 1.4; }
+    .card { background: #22272e; border: 1px solid #373e47; border-radius: 6px; padding: 15px; margin-bottom: 15px; }
+    
+    .guide-box { background: #161b22; border: 1px solid #30363d; border-radius: 6px; padding: 12px 15px; margin-bottom: 15px; font-size: 13px; color: #c9d1d9; }
+    .guide-box h4 { margin: 10px 0 6px 0; color: #58a6ff; font-size: 14px; }
+    .guide-box ul { margin: 0; padding-left: 18px; color: #8b949e; }
+    .guide-box li { margin-bottom: 4px; }
+
+    .controls-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 10px; }
+    label { font-size: 12px; color: #58a6ff; display: block; margin-bottom: 5px; font-weight: bold; }
+    select, input[type="text"] { background: #1c2128; border: 1px solid #444c56; color: #adbac7; padding: 6px 10px; border-radius: 4px; font-family: inherit; box-sizing: border-box; }
+    .row { display: flex; gap: 8px; margin-bottom: 8px; align-items: center; }
+    button { background: #373e47; color: #adbac7; border: 1px solid #444c56; padding: 5px 10px; border-radius: 4px; cursor: pointer; font-family: inherit; }
+    button:hover { background: #444c56; color: #fff; }
+    button:disabled { background: #21262d; color: #484f58; border-color: #30363d; cursor: not-allowed; }
+    
+    .btn-add { background: #238636; color: white; border-color: #2ea043; white-space: nowrap; }
+    .btn-add:hover { background: #2ea043; }
+    .btn-copy { background: #1f6feb; color: white; border-color: #388bfd; font-size: 11px; padding: 5px 10px; white-space: nowrap; }
+    .btn-copy:hover { background: #388bfd; }
+    
+    /* Badges */
+    .pos-badge { background: #1f6feb22; color: #58a6ff; font-size: 11px; font-weight: bold; padding: 3px 6px; border-radius: 4px; border: 1px solid #1f6feb; white-space: nowrap; }
+    .priority-badge { background: #23863622; color: #3fb950; font-size: 11px; font-weight: bold; padding: 3px 6px; border-radius: 4px; border: 1px solid #2ea043; white-space: nowrap; }
+
+    .indent-1 { margin-left: 20px; border-left: 2px solid #444c56; padding-left: 10px; }
+    .indent-2 { margin-left: 40px; border-left: 2px solid #58a6ff; padding-left: 10px; }
+    
+    .edit-container { display: flex; align-items: center; background: #161b22; border: 1px solid #373e47; border-radius: 4px; padding: 0 8px; flex-grow: 1; }
+    .prefix-label { font-size: 13px; color: #58a6ff; font-family: monospace; white-space: pre; user-select: none; }
+    .inline-input { background: transparent !important; border: none !important; color: #adbac7 !important; outline: none; font-family: monospace; font-size: 13px; flex-grow: 1; padding: 5px 0 !important; width: 100%; }
+    
+    .char-count { font-size: 11px; color: #8b949e; white-space: nowrap; width: 45px; text-align: right; font-weight: bold; }
+  </style>
+</head>
+<body>
+
+  <h2>F-list Kink List Styler</h2>
+  
+  <div class="guide-box">
+    <p style="color: #c9d1d9; margin-bottom: 0;">
+      A custom kink list builder designed to simplify the process of making your kink list look clean and organized. It embeds invisible characters into each line to give you far more customization and sorting control than ordinary alphabetical order allows.
+    </p>
+    <h4>How to Use:</h4>
+    <ul>
+      <li>Select your preferred line and category styles below, then click <strong>+ Add Category</strong> to get started.</li>
+      <li>Add any optional sub-categories or kinks as needed. Moving categories or subcategories automatically re-indexes all attached child items.</li>
+      <li>When you're finished, copy each line over to your F-list profile, add your custom kink descriptions, and you're good to go!</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <div class="controls-grid">
+      <div>
+        <label for="stylePreset">Box/Line Style Preset:</label>
+        <select id="stylePreset" onchange="render()">
+          <option value="double">Double Line (╔══ / ║)</option>
+          <option value="single">Single Line (┌── / │)</option>
+          <option value="heavy">Heavy Line (┏━━ / ┃)</option>
+          <option value="ascii">Plain ASCII (+-- / |)</option>
+          <option value="none">None (Plain Indented Text)</option>
+        </select>
+      </div>
+      <div>
+        <label for="categoryStyle">Category Box Mode:</label>
+        <select id="categoryStyle" onchange="render()">
+          <option value="both">Box on Main & Sub-Categories</option>
+          <option value="main_only">Box on Main Category Only</option>
+          <option value="none">No Category Boxes (Text Only)</option>
+        </select>
+      </div>
+    </div>
+    <div class="row" style="margin-top: 10px;">
+      <button id="btnAddCat" class="btn-add" onclick="addCategory()">+ Add Category</button>
+    </div>
+  </div>
+
+  <div id="treeContainer"></div>
+
+  <script>
+    const INV = ['\u200B', '\u200C', '\u200D', '\u200E'];
+    const MAX_CATS = 16;
+    const MAX_SUBCATS = 15;
+    const MAX_PRIORITY = 15;
+
+    const STYLES = {
+      double: { top: '╔═════ ', vert: '║ ', subTop: '║ ╔═══ ', subVert: '║ ║ ' },
+      single: { top: '┌───── ', vert: '│ ', subTop: '│ ┌─── ', subVert: '│ │ ' },
+      heavy:  { top: '┏━━━━━ ', vert: '┃ ', subTop: '┃ ┏━━━ ', subVert: '┃ ┃ ' },
+      ascii:  { top: '+----- ', vert: '| ', subTop: '| +--- ', subVert: '| | ' },
+      none:   { top: '', vert: '', subTop: '', subVert: '' }
+    };
+
+    function toInvBase4(num, slots = 2) {
+      let b4 = num.toString(4).padStart(slots, '0');
+      let res = '';
+      for (let i = 0; i < b4.length; i++) {
+        res += INV[parseInt(b4[i], 10)];
+      }
+      return res;
+    }
+
+    function internalRank(visualPriority) {
+      return MAX_PRIORITY - visualPriority;
+    }
+
+    let data = [];
+
+    function getSelectedPrefixes() {
+      const selectedStyle = document.getElementById('stylePreset').value;
+      const catMode = document.getElementById('categoryStyle').value;
+      const S = STYLES[selectedStyle];
+
+      return {
+        catPrefix: (catMode === 'both' || catMode === 'main_only') ? S.top : '',
+        subPrefix: (catMode === 'both') ? S.subTop : ((catMode === 'main_only') ? S.vert : ''),
+        elPrefix: (catMode === 'both') ? S.subVert : ((catMode === 'main_only') ? S.vert : ''),
+        directElPrefix: (catMode === 'both' || catMode === 'main_only') ? S.vert : ''
+      };
+    }
+
+    function promptText(msg) {
+      const res = prompt(msg);
+      return res === null ? null : res.trim();
+    }
+
+    function addCategory() {
+      if (data.length >= MAX_CATS) {
+        alert(`Maximum limit of ${MAX_CATS} Categories reached!`);
+        return;
+      }
+      const val = promptText("Enter Category Name (leave blank for empty):");
+      if (val === null) return;
+
+      const { catPrefix } = getSelectedPrefixes();
+      if ((6 + catPrefix.length + val.length) > 30) {
+        alert(`⚠️ WARNING: Line exceeds 30 characters limit.`);
+        return;
+      }
+
+      data.push({ name: val, directElements: [], subcats: [] });
+      render();
+    }
+
+    function addDirectElement(catIdx) {
+      const val = promptText("Enter Kink Name (leave blank for empty):");
+      if (val === null) return;
+
+      data[catIdx].directElements.push({ name: val, priority: 0 });
+      sortKinks(data[catIdx].directElements);
+      render();
+    }
+
+    function addSubCategory(catIdx) {
+      if (data[catIdx].subcats.length >= MAX_SUBCATS) {
+        alert(`Maximum limit of ${MAX_SUBCATS} Sub-Categories reached!`);
+        return;
+      }
+      const val = promptText("Enter Sub-Category Name (leave blank for empty):");
+      if (val === null) return;
+
+      data[catIdx].subcats.push({ name: val, elements: [] });
+      render();
+    }
+
+    function addElement(catIdx, subIdx) {
+      const val = promptText("Enter Kink Name (leave blank for empty):");
+      if (val === null) return;
+
+      data[catIdx].subcats[subIdx].elements.push({ name: val, priority: 0 });
+      sortKinks(data[catIdx].subcats[subIdx].elements);
+      render();
+    }
+
+    function sortKinks(arr) {
+      arr.sort((a, b) => {
+        if (a.priority !== b.priority) {
+          return b.priority - a.priority;
+        }
+        return a.name.localeCompare(b.name);
+      });
+    }
+
+    function moveKink(arr, idx, visualChange) {
+      const currentKink = arr[idx];
+      let newPriority = currentKink.priority + visualChange;
+
+      if (newPriority < 0) newPriority = 0;
+      if (newPriority > MAX_PRIORITY) newPriority = MAX_PRIORITY;
+
+      currentKink.priority = newPriority;
+      sortKinks(arr);
+      render();
+    }
+
+    // Moves categories or subcategories and forces an immediate cascading re-render
+    function moveCategory(arr, idx, dir) {
+      if (idx + dir < 0 || idx + dir >= arr.length) return;
+      const temp = arr[idx];
+      arr[idx] = arr[idx + dir];
+      arr[idx + dir] = temp;
+      render(); // Cascades position tags across all sub-items automatically
+    }
+
+    function removeItem(arr, idx) {
+      arr.splice(idx, 1);
+      render();
+    }
+
+    function buildCategoryLine(cIdx, name) {
+      const { catPrefix } = getSelectedPrefixes();
+      return toInvBase4(cIdx, 2) + toInvBase4(0, 2) + toInvBase4(0, 2) + catPrefix + name;
+    }
+
+    function buildDirectElLine(cIdx, el) {
+      const { directElPrefix } = getSelectedPrefixes();
+      return toInvBase4(cIdx, 2) + toInvBase4(0, 2) + toInvBase4(internalRank(el.priority), 2) + directElPrefix + el.name;
+    }
+
+    function buildSubLine(cIdx, sIdx, name) {
+      const { subPrefix } = getSelectedPrefixes();
+      return toInvBase4(cIdx, 2) + toInvBase4(sIdx + 1, 2) + toInvBase4(0, 2) + subPrefix + name;
+    }
+
+    function buildSubElLine(cIdx, sIdx, el) {
+      const { elPrefix } = getSelectedPrefixes();
+      return toInvBase4(cIdx, 2) + toInvBase4(sIdx + 1, 2) + toInvBase4(internalRank(el.priority), 2) + elPrefix + el.name;
+    }
+
+    function copyToClipboard(text) {
+      navigator.clipboard.writeText(text);
+    }
+
+    function render() {
+      const container = document.getElementById('treeContainer');
+      container.innerHTML = '';
+
+      const { catPrefix, subPrefix, elPrefix, directElPrefix } = getSelectedPrefixes();
+      
+      const btnAddCat = document.getElementById('btnAddCat');
+      if (btnAddCat) btnAddCat.disabled = data.length >= MAX_CATS;
+
+      data.forEach((cat, cIdx) => {
+        const catDiv = document.createElement('div');
+        catDiv.className = 'card';
+        
+        const catLine = buildCategoryLine(cIdx, cat.name);
+        const maxCatTextLen = 30 - 6 - catPrefix.length;
+
+        catDiv.innerHTML = `
+          <div class="row">
+            <button class="btn-copy">Copy Line</button>
+            <button onclick="moveCategory(data, ${cIdx}, -1)">▲</button>
+            <button onclick="moveCategory(data, ${cIdx}, 1)">▼</button>
+            <span class="pos-badge">Pos: ${cIdx}</span>
+            
+            <div class="edit-container">
+              <span class="prefix-label">${escapeHtml(catPrefix)}</span>
+              <input type="text" class="inline-input" value="${escapeHtml(cat.name)}" maxlength="${maxCatTextLen}">
+            </div>
+
+            <span class="char-count">${catLine.length}/30</span>
+            <button onclick="addDirectElement(${cIdx})">+ Add Kink</button>
+            <button onclick="addSubCategory(${cIdx})" ${cat.subcats.length >= MAX_SUBCATS ? 'disabled' : ''}>+ Add Sub-Cat</button>
+            <button onclick="removeItem(data, ${cIdx})" style="color:#f85149;">✕</button>
+          </div>
+        `;
+
+        // Dynamic event bindings for main category
+        const catInput = catDiv.querySelector('.inline-input');
+        const catCopyBtn = catDiv.querySelector('.btn-copy');
+        const catCharCount = catDiv.querySelector('.char-count');
+
+        catInput.oninput = (e) => {
+          data[cIdx].name = e.target.value;
+          const updatedLine = buildCategoryLine(cIdx, data[cIdx].name);
+          catCharCount.innerText = `${updatedLine.length}/30`;
+        };
+        catCopyBtn.onclick = () => copyToClipboard(buildCategoryLine(cIdx, data[cIdx].name));
+
+        // Direct Category Kinks
+        cat.directElements.forEach((el, eIdx) => {
+          const directElDiv = document.createElement('div');
+          const elLine = buildDirectElLine(cIdx, el);
+          const maxElTextLen = 30 - 6 - directElPrefix.length;
+
+          directElDiv.innerHTML = `
+            <div class="row">
+              <button class="btn-copy">Copy Line</button>
+              <button onclick="moveKink(data[${cIdx}].directElements, ${eIdx}, 1)">▲</button>
+              <button onclick="moveKink(data[${cIdx}].directElements, ${eIdx}, -1)">▼</button>
+              <span class="priority-badge">P: ${el.priority}</span>
+              
+              <div class="indent-1 edit-container">
+                <span class="prefix-label">${escapeHtml(directElPrefix)}</span>
+                <input type="text" class="inline-input" value="${escapeHtml(el.name)}" maxlength="${maxElTextLen}">
+              </div>
+
+              <span class="char-count">${elLine.length}/30</span>
+              <button onclick="removeItem(data[${cIdx}].directElements, ${eIdx})" style="color:#f85149;">✕</button>
+            </div>
+          `;
+
+          const dirInput = directElDiv.querySelector('.inline-input');
+          const dirCopyBtn = directElDiv.querySelector('.btn-copy');
+          const dirCharCount = directElDiv.querySelector('.char-count');
+
+          dirInput.oninput = (e) => {
+            data[cIdx].directElements[eIdx].name = e.target.value;
+            sortKinks(data[cIdx].directElements);
+            const updatedLine = buildDirectElLine(cIdx, data[cIdx].directElements[eIdx]);
+            dirCharCount.innerText = `${updatedLine.length}/30`;
+          };
+          dirCopyBtn.onclick = () => copyToClipboard(buildDirectElLine(cIdx, data[cIdx].directElements[eIdx]));
+
+          catDiv.appendChild(directElDiv);
+        });
+
+        // Subcategories
+        cat.subcats.forEach((sub, sIdx) => {
+          const subDiv = document.createElement('div');
+          const subLine = buildSubLine(cIdx, sIdx, sub.name);
+          const maxSubTextLen = 30 - 6 - subPrefix.length;
+
+          subDiv.innerHTML = `
+            <div class="row">
+              <button class="btn-copy">Copy Line</button>
+              <button onclick="moveCategory(data[${cIdx}].subcats, ${sIdx}, -1)">▲</button>
+              <button onclick="moveCategory(data[${cIdx}].subcats, ${sIdx}, 1)">▼</button>
+              <span class="pos-badge">SubPos: ${sIdx + 1}</span>
+              
+              <div class="indent-1 edit-container">
+                <span class="prefix-label">${escapeHtml(subPrefix)}</span>
+                <input type="text" class="inline-input" value="${escapeHtml(sub.name)}" maxlength="${maxSubTextLen}">
+              </div>
+
+              <span class="char-count">${subLine.length}/30</span>
+              <button onclick="addElement(${cIdx}, ${sIdx})">+ Add Kink</button>
+              <button onclick="removeItem(data[${cIdx}].subcats, ${sIdx})" style="color:#f85149;">✕</button>
+            </div>
+          `;
+
+          const subInput = subDiv.querySelector('.inline-input');
+          const subCopyBtn = subDiv.querySelector('.btn-copy');
+          const subCharCount = subDiv.querySelector('.char-count');
+
+          subInput.oninput = (e) => {
+            data[cIdx].subcats[sIdx].name = e.target.value;
+            const updatedLine = buildSubLine(cIdx, sIdx, data[cIdx].subcats[sIdx].name);
+            subCharCount.innerText = `${updatedLine.length}/30`;
+          };
+          subCopyBtn.onclick = () => copyToClipboard(buildSubLine(cIdx, sIdx, data[cIdx].subcats[sIdx].name));
+
+          // Sub-Category Kinks
+          sub.elements.forEach((el, eIdx) => {
+            const elDiv = document.createElement('div');
+            const subElLine = buildSubElLine(cIdx, sIdx, el);
+            const maxElTextLen = 30 - 6 - elPrefix.length;
+
+            elDiv.innerHTML = `
+              <div class="row">
+                <button class="btn-copy">Copy Line</button>
+                <button onclick="moveKink(data[${cIdx}].subcats[${sIdx}].elements, ${eIdx}, 1)">▲</button>
+                <button onclick="moveKink(data[${cIdx}].subcats[${sIdx}].elements, ${eIdx}, -1)">▼</button>
+                <span class="priority-badge">P: ${el.priority}</span>
+                
+                <div class="indent-2 edit-container">
+                  <span class="prefix-label">${escapeHtml(elPrefix)}</span>
+                  <input type="text" class="inline-input" value="${escapeHtml(el.name)}" maxlength="${maxElTextLen}">
+                </div>
+
+                <span class="char-count">${subElLine.length}/30</span>
+                <button onclick="removeItem(data[${cIdx}].subcats[${sIdx}].elements, ${eIdx})" style="color:#f85149;">✕</button>
+              </div>
+            `;
+
+            const elInput = elDiv.querySelector('.inline-input');
+            const elCopyBtn = elDiv.querySelector('.btn-copy');
+            const elCharCount = elDiv.querySelector('.char-count');
+
+            elInput.oninput = (e) => {
+              data[cIdx].subcats[sIdx].elements[eIdx].name = e.target.value;
+              sortKinks(data[cIdx].subcats[sIdx].elements);
+              const updatedLine = buildSubElLine(cIdx, sIdx, data[cIdx].subcats[sIdx].elements[eIdx]);
+              elCharCount.innerText = `${updatedLine.length}/30`;
+            };
+            elCopyBtn.onclick = () => copyToClipboard(buildSubElLine(cIdx, sIdx, data[cIdx].subcats[sIdx].elements[eIdx]));
+
+            subDiv.appendChild(elDiv);
+          });
+
+          catDiv.appendChild(subDiv);
+        });
+
+        container.appendChild(catDiv);
+      });
+    }
+
+    function escapeHtml(str) {
+      return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    render();
+  </script>
+</body>
+</html>
